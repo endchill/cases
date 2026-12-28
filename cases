@@ -82,7 +82,7 @@ _help() {
         "            ${YELLOW}upperflat${RESET}   Convert to UPPERFLATCASE"
 }
 
-# tokenize a word into letters
+# tokenize a word into letters and returns each letter and some information about previous and next letter
 # shellcheck disable=SC2329
 _tokenizer() {
     local is_first=true is_current_upper=false is_next_upper=false is_previous_delimiter=false
@@ -110,11 +110,11 @@ _tokenizer() {
     done
 }
 
-# take a word and gives back whether it have uppercase letters lowercase letters spaces hyphens or underscores
+# take a token and sets global variables to give information about the word
 # shellcheck disable=SC2329
 _get_special_character() {
-    is_upper=false is_lower=false is_delimiter=false
     local token="$1"
+    is_upper=false is_lower=false is_delimiter=false
 
     [[ "$token" == *[[:upper:]]* ]] && is_upper=true
     [[ "$token" == *[[:lower:]]* ]] && is_lower=true
@@ -726,7 +726,7 @@ _main() {
             return 0
         ;;
         *)
-            printf $'%s: unsupported case \'%s\': Invalid argument\n\n' \
+            printf $'%s: unknown case \'%s\': Invalid argument\n\n' \
                 "${BOLD}${name}${RESET}" \
                 "${RED}${operation}${RESET}" \
             >&2
