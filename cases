@@ -529,8 +529,10 @@ _convert_to_camel() {
         printf '%s' "${returned_token:-}"
     elif [[ "$is_upper" == true ]] && [[ "$is_lower" == true ]]; then
         # handles PascalCase|camelCase
-        while read -r token _ is_current_upper is_next_upper is_previous_delimiter; do
-            if [[ "$is_current_upper" == true ]] && [[ "$is_next_upper" == true ]]; then
+        while read -r token is_first is_current_upper is_next_upper is_previous_delimiter; do
+            if [[ "$is_first" == true ]]; then
+                returned_token+="${token,}"
+            elif [[ "$is_current_upper" == true ]] && [[ "$is_next_upper" == true ]]; then
                 returned_token+="${token,}"
             else
                 returned_token+="${token}"
