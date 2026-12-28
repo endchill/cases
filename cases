@@ -44,7 +44,7 @@ fi
 _help() {
     printf '%s\n' \
         "${RED}Usage:${RESET}" \
-        "    ${GREEN}$name ${YELLOW}<option> [arguments]${RESET}" \
+        "    ${GREEN}$name ${YELLOW}<option> <arguments>${RESET}" \
         "" \
         "${RED}Options:${RESET}" \
         "    ${GREEN}-h, --help${RESET}          Displays this help message" \
@@ -659,14 +659,14 @@ _main() {
 
                                 operation="${convert_option[$option]}"
                             ;;
+                            *)
+                            printf '%s: %s: %s\n\n' "${BOLD}${name}${RESET}" "unknown option '${RED}-${option}${RESET}'" "Invalid argument" >&2
+                            _help >&2
+                            return 2
                         esac
                     done
 
                     shift
-                else
-                    printf '%s: %s: %s\n\n' "${BOLD}${name}${RESET}" "Invalid argument" "unknown option '${RED}${1}${RESET}" >&2
-                    _help >&2
-                    return 2
                 fi
             ;;
             *)
@@ -695,6 +695,12 @@ _main() {
 
     case "${operation:-}" in
         "snake"|"constant"|"ada"|"kebab"|"cobol"|"train"|"flat"|"upperflat"|"pascal"|"camel"|"upper"|"lower"|"title")
+            if [[ -z "${arguments:-}" ]]; then
+                printf '%s: %s: %s\n\n' "${BOLD}${name}${RESET}" "missing arguments" "Invalid argument" >&2
+                _help >&2
+                return 2
+            fi
+
             for token in "${arguments[@]}"; do
                 [[ "$is_first" == false ]] && printf '\n'
                 is_first=false
