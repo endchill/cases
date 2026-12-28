@@ -91,15 +91,15 @@ _tokenizer() {
         token="${1:$i:1}"
         next_token="${1:$((i + 1)):1}"
 
-        [[ "$next_token"      == [[:upper:]] ]] && is_next_upper=true
+        [[ "$next_token" == [[:upper:]] ]] && is_next_upper=true
 
         if [[ "$token" == "_" ]] || [[ "$token" == "-" ]] || [[ "$token" == " " ]]; then
             is_previous_delimiter=true
         elif [[ "$is_previous_delimiter" == true ]]; then
             is_previous_delimiter=false
-            printf '%s %s %s %s %s\n' "$token" "$is_first" "$is_next_upper" "true"
+            printf '%s %s %s %s\n' "$token" "$is_first" "$is_next_upper" "true"
         else
-            printf '%s %s %s %s %s\n' "$token" "$is_first" "$is_next_upper" "false"
+            printf '%s %s %s %s\n' "$token" "$is_first" "$is_next_upper" "false"
         fi
 
         is_first=false
