@@ -679,14 +679,15 @@ _main() {
         esac
     done
 
+
     if [[ ! -t 0 ]]; then
-        while read -r token || [[ -n "$token" ]]; do
-            arguments+=("$token")
-        done < <(
-            while read -r line || [[ -n "$line" ]]; do
-                printf '%s' "$line"
-            done
-        )
+        mapfile -t stdin
+
+        for line in "${stdin[@]}"; do
+            while read -r token; do
+                arguments+=("$token")
+            done <<< "$line"
+        done
     fi
 
     if [[ -z "${arguments:-}" ]]; then
