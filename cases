@@ -1,0 +1,679 @@
+#!/usr/bin/env bash
+
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 ENDChill
+
+# make debug mode 'bash -x|set -x' message pretty
+# shellcheck disable=SC2154
+PS4=""
+# function_name > nested_function_name >
+PS4+=$'$(if [[ -n "${FUNCNAME:-}" ]]; then for ((i = ${#FUNCNAME[@]} - 2; i >= 0; --i)); do echo -en "\\033[35m${FUNCNAME[$i]}\\033[0m"; if [[ "$i" -ne 0 ]]; then echo -n " > "; fi; done; echo ": "; fi)'
+# time in microseconds
+PS4+=$'$([[ "$EPOCHREALTIME" =~ ([0-9]+).([0-9]+) ]] && echo -en "\\033[37m${BASH_REMATCH[1]}${BASH_REMATCH[2]}\\033[0m"): '
+# previous command exit code
+PS4+='\033[31m$?\033[0m: '
+# command line number
+PS4+='\033[33m$LINENO\033[0m: '
+
+set -eu
+
+# whether to enable color or not
+if [ "${CLICOLOR_FORCE:-}" = 1 ] || { [ "${CLICOLOR:-}" = 1 ] && [ -t 1 ]; }; then
+    RESET="$(printf '\033[0m')"
+    BOLD="$(printf '\033[1m')"
+    RED="$(printf '\033[31m')"
+    GREEN="$(printf '\033[32m')"
+    YELLOW="$(printf '\033[33m')"
+    # BLUE="$(printf '\033[34m')"
+    MAGENTA="$(printf '\033[35m')"
+    CYAN="$(printf '\033[36m')"
+    # GRAY="$(printf '\033[37m')"
+else
+    RESET=""
+    BOLD=""
+    RED=""
+    GREEN=""
+    YELLOW=""
+    # BLUE=""
+    MAGENTA=""
+    CYAN=""
+    # GRAY=""
+fi
+
+
+_help() {
+    printf '%s\n' \
+        "${RED}Usage:${RESET}" \
+        "    ${GREEN}$name ${YELLOW}[option] <subcommand>${RESET}" \
+        "" \
+        "${RED}subcommands:${RESET}" \
+        "            ${YELLOW}_snake${RESET}        Convert to snake_case" \
+        "            ${YELLOW}_constant${RESET}     Convert to CONSTANT_CASE" \
+        "            ${YELLOW}_ada${RESET}          Convert to Ada_Case" \
+        "            ${YELLOW}_kebab${RESET}        Convert to kebab-case" \
+        "            ${YELLOW}_cobol${RESET}        Convert to COBOL-CASE" \
+        "            ${YELLOW}_train${RESET}        Convert to Train-Case" \
+        "            ${YELLOW}_pascal${RESET}       Convert to PascalCase" \
+        "            ${YELLOW}_camel${RESET}        Convert to camelCase" \
+        "            ${YELLOW}_lower${RESET}        Convert to lower case" \
+        "            ${YELLOW}_upper${RESET}        Convert to UPPER CASE" \
+        "            ${YELLOW}_title${RESET}        Convert to Title Case" \
+        "            ${YELLOW}_flat${RESET}         Convert to flatcase" \
+        "            ${YELLOW}_upperflat${RESET}    Convert to UPPERFLATCASE" \
+        "" \
+        "${RED}Options:${RESET}" \
+        "    ${GREEN}-h, --help${RESET}           Displays this help message" \
+        "" \
+        "${RED}Environment variables:${RESET}" \
+        "    ${CYAN}CASES_CASE_TYPE${RESET}      Specifies which case to convert to${RESET}" \
+        "        ${GREEN}Values:${RESET}" \
+        "            ${YELLOW}snake${RESET}        Convert to snake_case" \
+        "            ${YELLOW}constant${RESET}     Convert to CONSTANT_CASE" \
+        "            ${YELLOW}ada${RESET}          Convert to Ada_Case" \
+        "            ${YELLOW}kebab${RESET}        Convert to kebab-case" \
+        "            ${YELLOW}cobol${RESET}        Convert to COBOL-CASE" \
+        "            ${YELLOW}train${RESET}        Convert to Train-Case" \
+        "            ${YELLOW}pascal${RESET}       Convert to PascalCase" \
+        "            ${YELLOW}camel${RESET}        Convert to camelCase" \
+        "            ${YELLOW}lower${RESET}        Convert to lower case" \
+        "            ${YELLOW}upper${RESET}        Convert to UPPER CASE" \
+        "            ${YELLOW}title${RESET}        Convert to Title Case" \
+        "            ${YELLOW}flat${RESET}         Convert to flatcase" \
+        "            ${YELLOW}upperflat${RESET}    Convert to UPPERFLATCASE"
+}
+
+# shellcheck disable=SC2329
+_tokenizer() {
+    local is_first=true is_next_upper=false is_previous_delimiter=false
+    local token next_token
+
+    for ((i=0; i < ${#1}; ++i)); do
+        token="${1:$i:1}"
+        next_token="${1:$((i + 1)):1}"
+
+        [[ "$next_token"      == [[:upper:]] ]] && is_next_upper=true
+
+        if [[ "$token" == "_" ]] || [[ "$token" == "-" ]] || [[ "$token" == " " ]]; then
+            is_previous_delimiter=true
+        elif [[ "$is_previous_delimiter" == true ]]; then
+            is_previous_delimiter=false
+            printf '%s %s %s %s %s\n' "$token" "$is_first" "$is_next_upper" "true"
+        else
+            printf '%s %s %s %s %s\n' "$token" "$is_first" "$is_next_upper" "false"
+        fi
+
+        is_first=false
+        is_next_upper=false
+    done
+}
+
+# shellcheck disable=SC2329
+_get_special_character() {
+    is_upper=false is_lower=false is_delimiter=false
+    local token="$1"
+
+    [[ "$token" == *[[:upper:]]* ]] && is_upper=true
+    [[ "$token" == *[[:lower:]]* ]] && is_lower=true
+    [[ "$token" == *"_"* ]] || \
+    [[ "$token" == *"-"* ]] || \
+    [[ "$token" == *" "* ]] && is_delimiter=true
+}
+
+# shellcheck disable=SC2329
+_convert_to_snake() {
+    # shellcheck disable=SC2034
+    local returned_token=""
+    local is_upper is_lower is_delimiter token is_first is_next_upper
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token _ _ is_previous_delimiter; do
+            if [[ "$is_previous_delimiter" == true ]]; then
+                returned_token+="_${token,}"
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    elif [[ "$is_upper" == true ]] && [[ "$is_lower" == true ]]; then
+        # handles PascalCase|camelCase
+        while read -r token _ is_next_upper _; do
+            if [[ "$is_next_upper" == true ]]; then
+                returned_token+="${token,}_"
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE
+        printf '%s' "${1,,}"
+    fi
+}
+
+# shellcheck disable=SC2329
+_convert_to_constant() {
+    # shellcheck disable=SC2034
+    local returned_token=""
+    local is_upper is_lower is_delimiter token is_first is_next_upper
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token _ _ is_previous_delimiter; do
+            if [[ "$is_previous_delimiter" == true ]]; then
+                returned_token+="_${token^}"
+            else
+                returned_token+="${token^}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    elif [[ "$is_upper" == true ]] && [[ "$is_lower" == true ]]; then
+        # handles PascalCase|camelCase
+        while read -r token _ is_next_upper _; do
+            if [[ "$is_next_upper" == true ]]; then
+                returned_token+="${token^}_"
+            else
+                returned_token+="${token^}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE
+        printf '%s' "${1^^}"
+    fi
+}
+
+# shellcheck disable=SC2329
+_convert_to_ada() {
+    # shellcheck disable=SC2034
+    local returned_token="" should_be_upper=false
+    local is_upper is_lower is_delimiter token is_first is_next_upper
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token is_first is_next_upper is_previous_delimiter; do
+            if [[ "$is_first" == true ]]; then
+                returned_token+="${token^}"
+            elif [[ "$is_previous_delimiter" == true ]]; then
+                returned_token+="_${token^}"
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    elif [[ "$is_upper" == true ]] && [[ "$is_lower" == true ]]; then
+        # handles PascalCase|camelCase
+        while read -r token is_first is_next_upper _; do
+            if [[ "$is_first" == true ]]; then
+                returned_token+="${token^}"
+            elif [[ "$should_be_upper" == true ]]; then
+                should_be_upper=false
+                returned_token+="${token^}"
+            elif [[ "$is_next_upper" == true ]]; then
+                should_be_upper=true
+                returned_token+="${token,}_"
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE
+        returned_token="${1,,}"
+        printf '%s' "${returned_token^}"
+    fi
+}
+
+# shellcheck disable=SC2329
+_convert_to_kebab() {
+    # shellcheck disable=SC2034
+    local returned_token=""
+    local is_upper is_lower is_delimiter token is_first is_next_upper
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token _ _ is_previous_delimiter; do
+            if [[ "$is_previous_delimiter" == true ]]; then
+                returned_token+="-${token,}"
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    elif [[ "$is_upper" == true ]] && [[ "$is_lower" == true ]]; then
+        # handles PascalCase|camelCase
+        while read -r token _ is_next_upper _; do
+            if [[ "$is_next_upper" == true ]]; then
+                returned_token+="${token,}-"
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE
+        printf '%s' "${1,,}"
+    fi
+}
+
+# shellcheck disable=SC2329
+_convert_to_cobol() {
+    # shellcheck disable=SC2034
+    local returned_token=""
+    local is_upper is_lower is_delimiter token is_first is_next_upper
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token _ _ is_previous_delimiter; do
+            if [[ "$is_previous_delimiter" == true ]]; then
+                returned_token+="-${token^}"
+            else
+                returned_token+="${token^}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    elif [[ "$is_upper" == true ]] && [[ "$is_lower" == true ]]; then
+        # handles PascalCase|camelCase
+        while read -r token _ is_next_upper _; do
+            if [[ "$is_next_upper" == true ]]; then
+                returned_token+="${token^}-"
+            else
+                returned_token+="${token^}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE
+        printf '%s' "${1^^}"
+    fi
+}
+
+# shellcheck disable=SC2329
+_convert_to_train() {
+    # shellcheck disable=SC2034
+    local returned_token="" should_be_upper=false
+    local is_upper is_lower is_delimiter token is_first is_next_upper
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token is_first is_next_upper is_previous_delimiter; do
+            if [[ "$is_first" == true ]]; then
+                returned_token+="${token^}"
+            elif [[ "$is_previous_delimiter" == true ]]; then
+                returned_token+="-${token^}"
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    elif [[ "$is_upper" == true ]] && [[ "$is_lower" == true ]]; then
+        # handles PascalCase|camelCase
+        while read -r token is_first is_next_upper _; do
+            if [[ "$is_first" == true ]]; then
+                returned_token+="${token^}"
+            elif [[ "$should_be_upper" == true ]]; then
+                should_be_upper=false
+                returned_token+="${token^}"
+            elif [[ "$is_next_upper" == true ]]; then
+                should_be_upper=true
+                returned_token+="${token,}-"
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE
+        returned_token="${1,,}"
+        printf '%s' "${returned_token^}"
+    fi
+}
+
+# shellcheck disable=SC2329
+_convert_to_flat() {
+    # shellcheck disable=SC2034
+    local returned_token="" should_be_upper=false
+    local is_upper is_lower is_delimiter token is_first is_next_upper
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token _ _ _; do
+            returned_token+="${token,}"
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE|PascalCase|camelCase
+        printf '%s' "${1,,}"
+    fi
+}
+
+# shellcheck disable=SC2329
+_convert_to_upperflat() {
+    # shellcheck disable=SC2034
+    local returned_token="" should_be_upper=false
+    local is_upper is_lower is_delimiter token is_first is_next_upper
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token _ _ _; do
+            returned_token+="${token^}"
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE|PascalCase|camelCase
+        printf '%s' "${1^^}"
+    fi
+}
+
+# shellcheck disable=SC2329
+_convert_to_pascal() {
+    # shellcheck disable=SC2034
+    local returned_token=""
+    local is_upper is_lower is_delimiter token is_first is_previous_delimiter
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token is_first _ is_previous_delimiter; do
+            if [[ "$is_first" == true ]]; then
+                returned_token+="${token^}"
+            elif [[ "$is_previous_delimiter" == true ]]; then
+                returned_token+="${token^}"
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    elif [[ "$is_upper" == true ]] && [[ "$is_lower" == true ]]; then
+        # handles PascalCase|camelCase
+        while read -r token is_first _ is_previous_delimiter; do
+            if [[ "$is_first" == true ]]; then
+                returned_token+="${token^}"
+            else
+                returned_token+="${token}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE
+        returned_token="${1,,}"
+        printf '%s' "${returned_token^}"
+    fi
+}
+
+# shellcheck disable=SC2329
+_convert_to_camel() {
+    # shellcheck disable=SC2034
+    local returned_token=""
+    local is_upper is_lower is_delimiter token is_first is_previous_delimiter
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token is_first _ is_previous_delimiter; do
+            if [[ "$is_first" == true ]]; then
+                returned_token+="${token,}"
+            elif [[ "$is_previous_delimiter" == true ]]; then
+                returned_token+="${token^}"
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    elif [[ "$is_upper" == true ]] && [[ "$is_lower" == true ]]; then
+        # handles PascalCase|camelCase
+        while read -r token is_first _ is_previous_delimiter; do
+            if [[ "$is_first" == true ]]; then
+                returned_token+="${token,}"
+            else
+                returned_token+="${token}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE
+        printf '%s' "${1,,}"
+    fi
+}
+
+# shellcheck disable=SC2329
+_convert_to_lower() {
+    # shellcheck disable=SC2034
+    local returned_token=""
+    local is_upper is_lower is_delimiter token is_first is_next_upper
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token _ _ is_previous_delimiter; do
+            if [[ "$is_previous_delimiter" == true ]]; then
+                returned_token+=" ${token,}"
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    elif [[ "$is_upper" == true ]] && [[ "$is_lower" == true ]]; then
+        # handles PascalCase|camelCase
+        while read -r token _ is_next_upper _; do
+            if [[ "$is_next_upper" == true ]]; then
+                returned_token+="${token,} "
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE
+        printf '%s' "${1,,}"
+    fi
+}
+
+# shellcheck disable=SC2329
+_convert_to_upper() {
+    # shellcheck disable=SC2034
+    local returned_token=""
+    local is_upper is_lower is_delimiter token is_first is_next_upper
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token _ _ is_previous_delimiter; do
+            if [[ "$is_previous_delimiter" == true ]]; then
+                returned_token+=" ${token^}"
+            else
+                returned_token+="${token^}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    elif [[ "$is_upper" == true ]] && [[ "$is_lower" == true ]]; then
+        # handles PascalCase|camelCase
+        while read -r token _ is_next_upper _; do
+            if [[ "$is_next_upper" == true ]]; then
+                returned_token+="${token^} "
+            else
+                returned_token+="${token^}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE
+        printf '%s' "${1^^}"
+    fi
+}
+
+# shellcheck disable=SC2329
+_convert_to_title() {
+    # shellcheck disable=SC2034
+    local returned_token="" should_be_upper=false
+    local is_upper is_lower is_delimiter token is_first is_next_upper
+
+    _get_special_character "$1" || :
+
+    if [[ "$is_delimiter" == true ]]; then
+        # handles PascalCase|camelCase
+        while read -r token is_first is_next_upper is_previous_delimiter; do
+            if [[ "$is_first" == true ]]; then
+                returned_token+="${token^}"
+            elif [[ "$is_previous_delimiter" == true ]]; then
+                returned_token+=" ${token^}"
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    elif [[ "$is_upper" == true ]] && [[ "$is_lower" == true ]]; then
+        # handles snake_case|CONSTANT_CASE|Ada_Case|kebab-case|COBOL-CASE|Train-Case|lower case|UPPER CASE|Title Case
+        while read -r token is_first is_next_upper _; do
+            if [[ "$is_first" == true ]]; then
+                returned_token+="${token^}"
+            elif [[ "$should_be_upper" == true ]]; then
+                should_be_upper=false
+                returned_token+="${token^}"
+            elif [[ "$is_next_upper" == true ]]; then
+                should_be_upper=true
+                returned_token+="${token,} "
+            else
+                returned_token+="${token,}"
+            fi
+        done < <(_tokenizer "$1")
+
+        printf '%s' "${returned_token:-}"
+    else
+        # handles flatcase|UPPERFLATCASE
+        returned_token="${1,,}"
+        printf '%s' "${returned_token^}"
+    fi
+}
+
+_main() {
+    name="${0##*/}"
+
+    while [[ "$#" -gt 0 ]]; do
+        case "$1" in
+            "--")
+                shift
+                break
+            ;;
+            "-h"|"--help")
+                _help
+                return 0
+            ;;
+            "_snake"|"_constant"|"_ada"|"_kebab"|"_cobol"|"_train"|"_flat"|"_upperflat"|"_pascal"|"_camel"|"_upper"|"_lower"|"_title")
+                if [[ -n "${CASES_CASE_TYPE:-}" ]]; then
+                    operation="$CASES_CASE_TYPE"
+                    shift
+                    continue
+                fi
+
+                if [[ -n "${operation:-}" ]]; then
+                    printf $'%s: cannot use \'%s\' and \'%s\': Invalid argument\n\n' \
+                        "${BOLD}$name${RESET}" \
+                        "${MAGENTA}${operation}${RESET}" \
+                        "${MAGENTA}${1}${RESET}" \
+                    >&2
+                    _help >&2
+                    return 2
+                fi
+
+                operation="${1:1}"
+                shift
+            ;;
+            *)
+                arguments+=("$1")
+                shift
+            ;;
+        esac
+    done
+
+    if [[ ! -t 0 ]]; then
+        while read -r token || [[ -n "$token" ]]; do
+            arguments+=("$token")
+        done < <(
+            while read -r line || [[ -n "$line" ]]; do
+                printf '%s' "$line"
+            done
+        )
+    fi
+
+    [[ -z "${operation:-}" ]] && operation="${CASES_CASE_TYPE:-}"
+
+    case "${operation:-}" in
+        "snake"|"constant"|"ada"|"kebab"|"cobol"|"train"|"flat"|"upperflat"|"pascal"|"camel"|"upper"|"lower"|"title")
+            first=true
+            for token in "${arguments[@]}"; do
+                [[ "$first" == false ]] && printf '\n'
+                first=false
+                _convert_to_"$operation" "$token"
+            done
+            [[ -t 1 ]] && printf '\n'
+
+            return 0
+        ;;
+        "")
+            printf $'%s: \'%bCASES_CASE_TYPE%b\' value %snot%s specified: Invalid argument\n\n' \
+                "${BOLD}${name}${RESET}" \
+                "$CYAN" \
+                "$RESET" \
+                "$RED" \
+                "$RESET" \
+            >&2
+            _help >&2
+            return 2
+        ;;
+        *)
+            printf $'%s: unsupported case \'%s\': Invalid argument\n\n' \
+                "${BOLD}${name}${RESET}" \
+                "${RED}${operation}${RESET}" \
+            >&2
+            _help >&2
+            return 2
+        ;;
+    esac
+}
+
+_main "$@"
+exit "$?"
