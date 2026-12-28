@@ -44,42 +44,40 @@ fi
 _help() {
     printf '%s\n' \
         "${RED}Usage:${RESET}" \
-        "    ${GREEN}$name ${YELLOW}[option] <subcommand>${RESET}" \
-        "" \
-        "${RED}subcommands:${RESET}" \
-        "            ${YELLOW}_snake${RESET}        Convert to snake_case" \
-        "            ${YELLOW}_constant${RESET}     Convert to CONSTANT_CASE" \
-        "            ${YELLOW}_ada${RESET}          Convert to Ada_Case" \
-        "            ${YELLOW}_kebab${RESET}        Convert to kebab-case" \
-        "            ${YELLOW}_cobol${RESET}        Convert to COBOL-CASE" \
-        "            ${YELLOW}_train${RESET}        Convert to Train-Case" \
-        "            ${YELLOW}_pascal${RESET}       Convert to PascalCase" \
-        "            ${YELLOW}_camel${RESET}        Convert to camelCase" \
-        "            ${YELLOW}_lower${RESET}        Convert to lower case" \
-        "            ${YELLOW}_upper${RESET}        Convert to UPPER CASE" \
-        "            ${YELLOW}_title${RESET}        Convert to Title Case" \
-        "            ${YELLOW}_flat${RESET}         Convert to flatcase" \
-        "            ${YELLOW}_upperflat${RESET}    Convert to UPPERFLATCASE" \
+        "    ${GREEN}$name ${YELLOW}<option> [arguments]${RESET}" \
         "" \
         "${RED}Options:${RESET}" \
-        "    ${GREEN}-h, --help${RESET}           Displays this help message" \
+        "    ${GREEN}-h, --help${RESET}          Displays this help message" \
+        "    ${GREEN}-s, --snake${RESET}         Convert to snake_case" \
+        "    ${GREEN}-c, --constant${RESET}      Convert to CONSTANT_CASE" \
+        "    ${GREEN}-d, --ada${RESET}           Convert to Ada_Case" \
+        "    ${GREEN}-k, --kebab${RESET}         Convert to kebab-case" \
+        "    ${GREEN}-o, --cobol${RESET}         Convert to COBOL-CASE" \
+        "    ${GREEN}-r, --train${RESET}         Convert to Train-Case" \
+        "    ${GREEN}-p, --pascal${RESET}        Convert to PascalCase" \
+        "    ${GREEN}-m, --camel${RESET}         Convert to camelCase" \
+        "    ${GREEN}-l, --lower${RESET}         Convert to lower case" \
+        "    ${GREEN}-u, --upper${RESET}         Convert to UPPER CASE" \
+        "    ${GREEN}-t, --title${RESET}         Convert to Title Case" \
+        "    ${GREEN}-f, --flat${RESET}          Convert to flatcase" \
+        "    ${GREEN}-e, --upperflat${RESET}     Convert to UPPERFLATCASE" \
         "" \
         "${RED}Environment variables:${RESET}" \
-        "    ${CYAN}CASES_CASE_TYPE${RESET}      Specifies which case to convert to${RESET}" \
+        "    ${CYAN}CASES_CASE_TYPE${RESET}     Specifies which case to convert to${RESET}" \
         "        ${GREEN}Values:${RESET}" \
-        "            ${YELLOW}snake${RESET}        Convert to snake_case" \
-        "            ${YELLOW}constant${RESET}     Convert to CONSTANT_CASE" \
-        "            ${YELLOW}ada${RESET}          Convert to Ada_Case" \
-        "            ${YELLOW}kebab${RESET}        Convert to kebab-case" \
-        "            ${YELLOW}cobol${RESET}        Convert to COBOL-CASE" \
-        "            ${YELLOW}train${RESET}        Convert to Train-Case" \
-        "            ${YELLOW}pascal${RESET}       Convert to PascalCase" \
-        "            ${YELLOW}camel${RESET}        Convert to camelCase" \
-        "            ${YELLOW}lower${RESET}        Convert to lower case" \
-        "            ${YELLOW}upper${RESET}        Convert to UPPER CASE" \
-        "            ${YELLOW}title${RESET}        Convert to Title Case" \
-        "            ${YELLOW}flat${RESET}         Convert to flatcase" \
-        "            ${YELLOW}upperflat${RESET}    Convert to UPPERFLATCASE"
+        "            ${YELLOW}snake${RESET}       Convert to snake_case" \
+        "            ${YELLOW}constant${RESET}    Convert to CONSTANT_CASE" \
+        "            ${YELLOW}ada${RESET}         Convert to Ada_Case" \
+        "            ${YELLOW}kebab${RESET}       Convert to kebab-case" \
+        "            ${YELLOW}cobol${RESET}       Convert to COBOL-CASE" \
+        "            ${YELLOW}train${RESET}       Convert to Train-Case" \
+        "            ${YELLOW}pascal${RESET}      Convert to PascalCase" \
+        "            ${YELLOW}camel${RESET}       Convert to camelCase" \
+        "            ${YELLOW}lower${RESET}       Convert to lower case" \
+        "            ${YELLOW}upper${RESET}       Convert to UPPER CASE" \
+        "            ${YELLOW}title${RESET}       Convert to Title Case" \
+        "            ${YELLOW}flat${RESET}        Convert to flatcase" \
+        "            ${YELLOW}upperflat${RESET}   Convert to UPPERFLATCASE"
 }
 
 # shellcheck disable=SC2329
@@ -589,7 +587,24 @@ _convert_to_title() {
     fi
 }
 
+
 _main() {
+    local short_option bundled_options arguments token line
+    local is_first=true
+    local -A convert_option
+    convert_option[s]="--snake"
+    convert_option[c]="--constant"
+    convert_option[d]="--ada"
+    convert_option[k]="--kebab"
+    convert_option[o]="--cobol"
+    convert_option[r]="--train"
+    convert_option[f]="--flat"
+    convert_option[e]="--upperflat"
+    convert_option[p]="--pascal"
+    convert_option[m]="--camel"
+    convert_option[u]="--upper"
+    convert_option[l]="--lower"
+    convert_option[t]="--title"
     name="${0##*/}"
 
     while [[ "$#" -gt 0 ]]; do
@@ -598,20 +613,16 @@ _main() {
                 shift
                 break
             ;;
-            "-h"|"--help")
-                _help
-                return 0
+            "--help")
+                # converting long options to short options to have all logic in one place
+                short_option="${1:1:2}"
+                shift
+                set -- "$short_option" "$@"
             ;;
-            "_snake"|"_constant"|"_ada"|"_kebab"|"_cobol"|"_train"|"_flat"|"_upperflat"|"_pascal"|"_camel"|"_upper"|"_lower"|"_title")
-                if [[ -n "${CASES_CASE_TYPE:-}" ]]; then
-                    operation="$CASES_CASE_TYPE"
-                    shift
-                    continue
-                fi
-
+            "--snake"|"--constant"|"--ada"|"--kebab"|"--cobol"|"--train"|"--flat"|"--upperflat"|"--pascal"|"--camel"|"--upper"|"--lower"|"--title")
                 if [[ -n "${operation:-}" ]]; then
                     printf $'%s: cannot use \'%s\' and \'%s\': Invalid argument\n\n' \
-                        "${BOLD}$name${RESET}" \
+                        "${BOLD}${name}${RESET}" \
                         "${MAGENTA}${operation}${RESET}" \
                         "${MAGENTA}${1}${RESET}" \
                     >&2
@@ -619,8 +630,44 @@ _main() {
                     return 2
                 fi
 
-                operation="${1:1}"
+                operation="$1"
                 shift
+            ;;
+            -?*)
+                # processing short option/bundled options
+                bundled_options="${1#-}"
+
+                if (( ${#bundled_options} > 0 )); then
+                    for ((i=0; i < ${#bundled_options}; ++i)); do
+                        option="${bundled_options:i:1}"
+
+                        case "$option" in
+                            "h")
+                                _help
+                                return 0
+                            ;;
+                            "s"|"c"|"d"|"k"|"o"|"r"|"f"|"e"|"p"|"m"|"u"|"l"|"t")
+                                if [[ -n "${operation:-}" ]]; then
+                                    printf $'%s: cannot use \'%s\' and \'%s\': Invalid argument\n\n' \
+                                        "${BOLD}${name}${RESET}" \
+                                        "${MAGENTA}${operation}${RESET}" \
+                                        "${MAGENTA}-$option${RESET}" \
+                                    >&2
+                                    _help >&2
+                                    return 2
+                                fi
+
+                                operation="${convert_option[$option]}"
+                            ;;
+                        esac
+                    done
+
+                    shift
+                else
+                    printf '%s: %s: %s\n\n' "${BOLD}${name}${RESET}" "Invalid argument" "unknown option '${RED}${1}${RESET}" >&2
+                    _help >&2
+                    return 2
+                fi
             ;;
             *)
                 arguments+=("$1")
@@ -639,22 +686,26 @@ _main() {
         )
     fi
 
-    [[ -z "${operation:-}" ]] && operation="${CASES_CASE_TYPE:-}"
+    if [[ -z "${operation:-}" ]]; then
+        operation="${CASES_CASE_TYPE:-}"
+    else
+        # remove the -- prefix from parsing
+        operation="${operation:2}"
+    fi
 
     case "${operation:-}" in
         "snake"|"constant"|"ada"|"kebab"|"cobol"|"train"|"flat"|"upperflat"|"pascal"|"camel"|"upper"|"lower"|"title")
-            first=true
             for token in "${arguments[@]}"; do
-                [[ "$first" == false ]] && printf '\n'
-                first=false
+                [[ "$is_first" == false ]] && printf '\n'
+                is_first=false
                 _convert_to_"$operation" "$token"
             done
-            [[ -t 1 ]] && printf '\n'
 
+            [[ -t 1 ]] && printf '\n'
             return 0
         ;;
         "")
-            printf $'%s: \'%bCASES_CASE_TYPE%b\' value %snot%s specified: Invalid argument\n\n' \
+            printf $'%s: \'%sCASES_CASE_TYPE%s\' value %snot%s specified: Invalid argument\n\n' \
                 "${BOLD}${name}${RESET}" \
                 "$CYAN" \
                 "$RESET" \
